@@ -1,13 +1,18 @@
 package com.example.parcial2.ui.navigation
 
 import android.app.Activity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +40,7 @@ import com.example.parcial2.data.repository.StudyRepository
 import com.example.parcial2.data.repository.UserRepository
 import com.example.parcial2.ui.components.AppBottomBar
 import com.example.parcial2.ui.components.AppTopBar
+import com.example.parcial2.ui.components.BannerOffline
 import com.example.parcial2.ui.components.DialogConfirmacion
 import com.example.parcial2.ui.components.ItemBarra
 import com.example.parcial2.ui.screens.auth.LoginScreen
@@ -53,6 +59,8 @@ import com.example.parcial2.ui.screens.profile.PerfilScreen
 import com.example.parcial2.ui.screens.profile.PerfilViewModel
 import com.example.parcial2.ui.screens.quiz.QuizScreen
 import com.example.parcial2.ui.screens.quiz.QuizViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
@@ -83,7 +91,8 @@ private fun tituloDe(ruta: String?): String = when {
 fun AppNavGraph(
     userRepository: UserRepository,
     studyRepository: StudyRepository,
-    archivoRepository: ArchivoRepository
+    archivoRepository: ArchivoRepository,
+    estaConectado: StateFlow<Boolean> = remember { MutableStateFlow(true) }
 ) {
     val navController = rememberNavController()
     val entradaActual by navController.currentBackStackEntryAsState()
@@ -96,6 +105,35 @@ fun AppNavGraph(
         if (SessionManager.usuarioActual.value != null) NavRoutes.Home.ruta else NavRoutes.Login.ruta
     }
     var mostrarDialogoCierre by rememberSaveable { mutableStateOf(false) }
+
+    val conectado by estaConectado.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var estadoRedPrevio by remember { mutableStateOf<Boolean?>(null) }
+
+    LaunchedEffect(conectado) {
+        val previo = estadoRedPrevio
+        estadoRedPrevio = conectado
+
+        if (previo == null) {
+            if (!conectado) {
+                snackbarHostState.showSnackbar(
+                    message = "Sin conexión a internet. Trabajando en modo offline.",
+                    duration = SnackbarDuration.Short
+                )
+            }
+        } else if (previo != conectado) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val mensaje = if (conectado) {
+                "Conexión a internet restablecida."
+            } else {
+                "Se perdió la conexión. Trabajando en modo offline."
+            }
+            snackbarHostState.showSnackbar(
+                message = mensaje,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
 
     // Si no hay sesión y estamos en una pantalla que la requiere, volvemos al Login
     LaunchedEffect(usuario, rutaActual) {
@@ -125,6 +163,7 @@ fun AppNavGraph(
     val volverAtras: () -> Unit = { navController.popBackStack() }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             if (mostrarBarraSuperior) {
                 AppTopBar(
@@ -151,13 +190,19 @@ fun AppNavGraph(
             }
         }
     ) { relleno ->
-        NavHost(
-            navController = navController,
-            startDestination = destinoInicial,
+        Column(
             modifier = Modifier
+                .fillMaxSize()
                 .padding(relleno)
                 .consumeWindowInsets(relleno)
         ) {
+            BannerOffline(visible = !conectado)
+
+            NavHost(
+                navController = navController,
+                startDestination = destinoInicial,
+                modifier = Modifier.weight(1f)
+            ) {
             composable(NavRoutes.Login.ruta) {
                 val viewModel: LoginViewModel = viewModel(
                     factory = viewModelFactory {
@@ -288,6 +333,7 @@ fun AppNavGraph(
                     onCerrarSesion = { mostrarDialogoCierre = true }
                 )
             }
+        }
         }
     }
 

@@ -8,6 +8,7 @@ import com.example.parcial2.data.local.SessionManager
 import com.example.parcial2.data.local.dao.ArchivoDao
 import com.example.parcial2.data.local.dao.StudyDao
 import com.example.parcial2.data.local.db.DbHelper
+import com.example.parcial2.data.remote.MonitorConectividad
 import com.example.parcial2.data.repository.ArchivoRepository
 import com.example.parcial2.data.repository.StudyRepository
 import com.example.parcial2.data.repository.UserRepository
@@ -15,12 +16,16 @@ import com.example.parcial2.ui.navigation.AppNavGraph
 import com.example.parcial2.ui.theme.Parcial2Theme
 
 class MainActivity : ComponentActivity() {
+
+    private lateinit var monitorConectividad: MonitorConectividad
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         // Restauramos la sesión guardada ANTES de dibujar la interfaz
         SessionManager.inicializar(applicationContext)
+        monitorConectividad = MonitorConectividad(applicationContext)
 
         // Armamos las capas de datos: Helper -> DAO -> Repositorio
         val dbHelper = DbHelper.obtener(applicationContext)
@@ -33,9 +38,17 @@ class MainActivity : ComponentActivity() {
                 AppNavGraph(
                     userRepository = userRepository,
                     studyRepository = studyRepository,
-                    archivoRepository = archivoRepository
+                    archivoRepository = archivoRepository,
+                    estaConectado = monitorConectividad.estaConectado
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (::monitorConectividad.isInitialized) {
+            monitorConectividad.detener()
+        }
+        super.onDestroy()
     }
 }
