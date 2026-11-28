@@ -52,7 +52,7 @@ class QuizViewModelTest {
         val esperado = ResultadoQuiz(10, 1, 1, aciertos = 1, totalPreguntas = 1, fecha = 123L)
 
         coEvery { repository.obtenerQuizConPreguntas(1) } returns Result.success(quiz to preguntas)
-        coEvery { repository.guardarResultado(1, 1, 1, 1) } returns Result.success(esperado)
+        coEvery { repository.guardarResultado(1, 1, 1, 1, "Quiz Prueba") } returns Result.success(esperado)
 
         val viewModel = QuizViewModel(repository, quizId = 1)
         assertFalse(viewModel.uiState.value.cargando)

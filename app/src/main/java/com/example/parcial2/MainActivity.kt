@@ -30,7 +30,10 @@ class MainActivity : ComponentActivity() {
         // Armamos las capas de datos: Helper -> DAO -> Repositorio
         val dbHelper = DbHelper.obtener(applicationContext)
         val userRepository = UserRepository()
-        val studyRepository = StudyRepository(StudyDao(dbHelper))
+        val studyRepository = StudyRepository(
+            studyDao = StudyDao(dbHelper),
+            hayInternet = { monitorConectividad.estaConectado.value }
+        )
         val archivoRepository = ArchivoRepository(applicationContext, ArchivoDao(dbHelper))
 
         setContent {

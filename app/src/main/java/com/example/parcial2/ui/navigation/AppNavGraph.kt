@@ -230,7 +230,11 @@ fun AppNavGraph(
             }
 
             composable(NavRoutes.Home.ruta) {
-                val viewModel: HomeViewModel = viewModel()
+                val viewModel: HomeViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { HomeViewModel(estaConectado = estaConectado) }
+                    }
+                )
                 HomeScreen(
                     viewModel = viewModel
                 )
@@ -239,7 +243,7 @@ fun AppNavGraph(
             composable(NavRoutes.Cursos.ruta) {
                 val viewModel: CursosViewModel = viewModel(
                     factory = viewModelFactory {
-                        initializer { CursosViewModel(studyRepository) }
+                        initializer { CursosViewModel(studyRepository, estaConectado) }
                     }
                 )
                 CursosScreen(

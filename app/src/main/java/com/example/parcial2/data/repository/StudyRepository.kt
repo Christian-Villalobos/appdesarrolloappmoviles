@@ -16,7 +16,8 @@ import java.io.IOException
 
 class StudyRepository(
     private val studyDao: StudyDao,
-    private val api: BackendApiService = BackendApiService.instancia
+    private val api: BackendApiService = BackendApiService.instancia,
+    private val hayInternet: () -> Boolean = { true }
 ) {
 
     suspend fun obtenerCursos(): Result<List<Curso>> = ejecutarConRespaldo(
@@ -84,6 +85,15 @@ class StudyRepository(
         remoto: suspend () -> T,
         local: () -> T?
     ): Result<T> = withContext(Dispatchers.IO) {
+        if (!hayInternet()) {
+            val respaldo = try { local() } catch (_: Exception) { null }
+            return@withContext if (respaldo != null) {
+                Result.success(respaldo)
+            } else {
+                Result.failure(Exception("Sin conexión a internet y sin respaldo local disponible."))
+            }
+        }
+
         try {
             Result.success(remoto())
         } catch (e: HttpException) {
