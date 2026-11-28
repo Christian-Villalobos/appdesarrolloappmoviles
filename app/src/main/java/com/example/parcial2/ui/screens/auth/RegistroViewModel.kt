@@ -24,6 +24,7 @@ data class RegistroUiState(
     val errorPassword: String? = null,
     val errorConfirmacion: String? = null,
     val errorGeneral: String? = null,
+    val mensajePendiente: String? = null,
     val cargando: Boolean = false
 ) {
     // El botón solo se habilita si todo está lleno y no hay errores pendientes
@@ -47,25 +48,25 @@ class RegistroViewModel(private val repository: UserRepository) : ViewModel() {
 
     // Al escribir en un campo, se borra su error (y el error general)
     fun onNombresChange(valor: String) {
-        _uiState.update { it.copy(nombres = valor, errorNombres = null, errorGeneral = null) }
+        _uiState.update { it.copy(nombres = valor, errorNombres = null, errorGeneral = null, mensajePendiente = null) }
     }
 
     fun onApellidosChange(valor: String) {
-        _uiState.update { it.copy(apellidos = valor, errorApellidos = null, errorGeneral = null) }
+        _uiState.update { it.copy(apellidos = valor, errorApellidos = null, errorGeneral = null, mensajePendiente = null) }
     }
 
     fun onEmailChange(valor: String) {
-        _uiState.update { it.copy(email = valor, errorEmail = null, errorGeneral = null) }
+        _uiState.update { it.copy(email = valor, errorEmail = null, errorGeneral = null, mensajePendiente = null) }
     }
 
     fun onPasswordChange(valor: String) {
         _uiState.update {
-            it.copy(password = valor, errorPassword = null, errorConfirmacion = null, errorGeneral = null)
+            it.copy(password = valor, errorPassword = null, errorConfirmacion = null, errorGeneral = null, mensajePendiente = null)
         }
     }
 
     fun onConfirmacionChange(valor: String) {
-        _uiState.update { it.copy(confirmacion = valor, errorConfirmacion = null, errorGeneral = null) }
+        _uiState.update { it.copy(confirmacion = valor, errorConfirmacion = null, errorGeneral = null, mensajePendiente = null) }
     }
 
     fun registrar(onExito: () -> Unit) {
@@ -96,7 +97,7 @@ class RegistroViewModel(private val repository: UserRepository) : ViewModel() {
         }
 
         // 2. Si todo es válido, registramos en la base (en un hilo secundario)
-        _uiState.update { it.copy(cargando = true, errorGeneral = null) }
+        _uiState.update { it.copy(cargando = true, errorGeneral = null, mensajePendiente = null) }
 
         viewModelScope.launch {
             val resultado = repository.registrar(
@@ -111,6 +112,11 @@ class RegistroViewModel(private val repository: UserRepository) : ViewModel() {
                 is ResultadoAuth.Exito -> {
                     SessionManager.iniciarSesion(resultado.usuario, resultado.token)
                     _uiState.update { it.copy(cargando = false) }
+                    onExito()
+                }
+                is ResultadoAuth.PendienteSync -> {
+                    SessionManager.iniciarSesionOffline(resultado.usuarioProvisional)
+                    _uiState.update { it.copy(cargando = false, mensajePendiente = resultado.mensaje) }
                     onExito()
                 }
                 is ResultadoAuth.Error -> {

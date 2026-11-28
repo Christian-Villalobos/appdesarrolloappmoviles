@@ -6,6 +6,7 @@ import com.example.parcial2.domain.model.Curso
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,5 +49,22 @@ class StudyRepositoryTest {
 
         assertTrue(resultado.isFailure)
         coVerify(exactly = 0) { api.obtenerCursos() }
+    }
+
+    @Test
+    fun `migrarResultadosOffline reasigna los intentos del perfil provisional al usuario real`() = runTest {
+        every { studyDao.reasignarResultados(-2, 15) } returns 3
+
+        val repository = StudyRepository(
+            studyDao = studyDao,
+            api = api,
+            hayInternet = { true }
+        )
+
+        val resultado = repository.migrarResultadosOffline(-2, 15)
+
+        assertTrue(resultado.isSuccess)
+        assertEquals(3, resultado.getOrNull())
+        verify(exactly = 1) { studyDao.reasignarResultados(-2, 15) }
     }
 }

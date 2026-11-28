@@ -81,6 +81,17 @@ class StudyRepository(
             }
         }
 
+    suspend fun migrarResultadosOffline(
+        origenUsuarioId: Int,
+        destinoUsuarioId: Int
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(studyDao.reasignarResultados(origenUsuarioId, destinoUsuarioId))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "Error al vincular resultados offline."))
+        }
+    }
+
     private suspend fun <T> ejecutarConRespaldo(
         remoto: suspend () -> T,
         local: () -> T?

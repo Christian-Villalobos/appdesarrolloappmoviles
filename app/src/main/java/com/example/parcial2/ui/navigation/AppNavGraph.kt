@@ -36,6 +36,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.parcial2.data.local.SessionManager
 import com.example.parcial2.data.repository.ArchivoRepository
+import com.example.parcial2.data.repository.ResultadoSyncRegistro
 import com.example.parcial2.data.repository.StudyRepository
 import com.example.parcial2.data.repository.UserRepository
 import com.example.parcial2.ui.components.AppBottomBar
@@ -101,6 +102,7 @@ fun AppNavGraph(
     val mostrarBarraSuperior = rutaActual in rutasProtegidas
 
     val usuario by SessionManager.usuarioActual.collectAsStateWithLifecycle()
+    val esSesionOffline by SessionManager.esSesionOffline.collectAsStateWithLifecycle()
     val destinoInicial = remember {
         if (SessionManager.usuarioActual.value != null) NavRoutes.Home.ruta else NavRoutes.Login.ruta
     }
@@ -110,27 +112,78 @@ fun AppNavGraph(
     val snackbarHostState = remember { SnackbarHostState() }
     var estadoRedPrevio by remember { mutableStateOf<Boolean?>(null) }
 
+    // Después de autenticarse (login o registro) vamos al Home y borramos Login/Registro de la pila
+    val irAlHome: () -> Unit = {
+        navController.navigate(NavRoutes.Home.ruta) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
+
     LaunchedEffect(conectado) {
         val previo = estadoRedPrevio
         estadoRedPrevio = conectado
 
-        if (previo == null) {
-            if (!conectado) {
-                snackbarHostState.showSnackbar(
-                    message = "Sin conexión a internet. Trabajando en modo offline.",
-                    duration = SnackbarDuration.Short
-                )
-            }
-        } else if (previo != conectado) {
+        if (!conectado) {
             snackbarHostState.currentSnackbarData?.dismiss()
-            val mensaje = if (conectado) {
-                "Conexión a internet restablecida."
+            val mensaje = if (previo == null) {
+                "Sin conexión a internet. Trabajando en modo offline."
             } else {
                 "Se perdió la conexión. Trabajando en modo offline."
             }
             snackbarHostState.showSnackbar(
                 message = mensaje,
                 duration = SnackbarDuration.Short
+            )
+            return@LaunchedEffect
+        }
+
+        val resultadoSync = userRepository.sincronizarRegistroPendiente()
+        when (resultadoSync) {
+            is ResultadoSyncRegistro.Sincronizado -> {
+                studyRepository.migrarResultadosOffline(
+                    origenUsuarioId = SessionManager.ID_USUARIO_OFFLINE,
+                    destinoUsuarioId = resultadoSync.usuario.id
+                )
+                if (SessionManager.usuarioActual.value == null || SessionManager.esSesionOffline.value) {
+                    SessionManager.iniciarSesion(resultadoSync.usuario, resultadoSync.token)
+                    val ruta = navController.currentDestination?.route
+                    if (ruta == NavRoutes.Login.ruta || ruta == NavRoutes.Registro.ruta) {
+                        irAlHome()
+                    }
+                }
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(
+                    message = "Cuenta ${resultadoSync.usuario.email} sincronizada y quizzes vinculados.",
+                    duration = SnackbarDuration.Long
+                )
+            }
+            is ResultadoSyncRegistro.Descartado -> {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(
+                    message = "No se pudo completar el registro pendiente: ${resultadoSync.mensaje}",
+                    duration = SnackbarDuration.Long
+                )
+            }
+            ResultadoSyncRegistro.NadaPendiente,
+            ResultadoSyncRegistro.SiguePendiente -> {
+                if (previo == false) {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        message = "Conexión a internet restablecida.",
+                        duration = SnackbarDuration.Short
+                    )
+                }
+            }
+        }
+    }
+
+    // Si entra a una sesión real (no offline), migra resultados guardados en el perfil provisional
+    LaunchedEffect(usuario?.id, esSesionOffline) {
+        val u = usuario
+        if (u != null && !esSesionOffline && u.id != SessionManager.ID_USUARIO_OFFLINE) {
+            studyRepository.migrarResultadosOffline(
+                origenUsuarioId = SessionManager.ID_USUARIO_OFFLINE,
+                destinoUsuarioId = u.id
             )
         }
     }
@@ -151,13 +204,6 @@ fun AppNavGraph(
         val controlador = WindowCompat.getInsetsController(ventana, vista)
         controlador.isAppearanceLightStatusBars = !mostrarBarraSuperior
         controlador.isAppearanceLightNavigationBars = !mostrarBarraInferior
-    }
-
-    // Después de autenticarse (login o registro) vamos al Home y borramos Login/Registro de la pila
-    val irAlHome: () -> Unit = {
-        navController.navigate(NavRoutes.Home.ruta) {
-            popUpTo(0) { inclusive = true }
-        }
     }
 
     val volverAtras: () -> Unit = { navController.popBackStack() }
@@ -212,7 +258,9 @@ fun AppNavGraph(
                 LoginScreen(
                     viewModel = viewModel,
                     onLoginSuccess = irAlHome,
-                    onIrARegistro = { navController.navigate(NavRoutes.Registro.ruta) }
+                    onIrARegistro = { navController.navigate(NavRoutes.Registro.ruta) },
+                    estaConectado = conectado,
+                    onEntrarOffline = { viewModel.entrarModoOffline(irAlHome) }
                 )
             }
 

@@ -11,11 +11,14 @@ import com.example.parcial2.data.remote.dto.RegisterRequestDto
 // Servidor "de mentira": solo login está implementado; lo demás falla si alguien lo llama
 class FakeBackendApi : BackendApiService {
 
-    // Cada prueba define qué responde el login (o qué error lanza)
+    // Cada prueba define qué responde el login/register (o qué error lanza)
     var onLogin: suspend (LoginRequestDto) -> AuthResponseDto = { error("onLogin no configurado") }
+    var onRegister: suspend (RegisterRequestDto) -> AuthResponseDto = { error("onRegister no configurado") }
 
-    // Cuántas veces se llamó al login: sirve para comprobar que NO se llamó
+    // Cuántas veces se llamó al login/register: sirve para comprobar que NO se llamó
     var llamadasLogin = 0
+        private set
+    var llamadasRegister = 0
         private set
 
     override suspend fun login(request: LoginRequestDto): AuthResponseDto {
@@ -23,7 +26,10 @@ class FakeBackendApi : BackendApiService {
         return onLogin(request)
     }
 
-    override suspend fun register(request: RegisterRequestDto): AuthResponseDto = throw NotImplementedError()
+    override suspend fun register(request: RegisterRequestDto): AuthResponseDto {
+        llamadasRegister++
+        return onRegister(request)
+    }
     override suspend fun obtenerCursos(): List<CursoDto> = throw NotImplementedError()
     override suspend fun obtenerCursoDetalle(cursoId: Int): CursoDetalleResponseDto = throw NotImplementedError()
     override suspend fun obtenerQuizPreguntas(quizId: Int): QuizPreguntasResponseDto = throw NotImplementedError()

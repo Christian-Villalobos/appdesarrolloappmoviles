@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.parcial2.data.local.EncryptedRegistroPendienteStore
 import com.example.parcial2.data.local.SessionManager
 import com.example.parcial2.data.local.dao.ArchivoDao
 import com.example.parcial2.data.local.dao.StudyDao
@@ -29,7 +30,11 @@ class MainActivity : ComponentActivity() {
 
         // Armamos las capas de datos: Helper -> DAO -> Repositorio
         val dbHelper = DbHelper.obtener(applicationContext)
-        val userRepository = UserRepository()
+        val registroPendienteStore = EncryptedRegistroPendienteStore(applicationContext)
+        val userRepository = UserRepository(
+            registroPendienteStore = registroPendienteStore,
+            hayInternet = { monitorConectividad.estaConectado.value }
+        )
         val studyRepository = StudyRepository(
             studyDao = StudyDao(dbHelper),
             hayInternet = { monitorConectividad.estaConectado.value }

@@ -126,4 +126,16 @@ class LoginViewModelTest {
         assertFalse(estado.cargando)
         assertNull(SessionManager.usuarioActual.value)
     }
+
+    @Test
+    fun `entrarModoOffline crea sesion provisional local sin token`() {
+        var navego = false
+
+        viewModel.entrarModoOffline { navego = true }
+
+        assertTrue(navego)
+        assertTrue(SessionManager.esSesionOffline.value)
+        assertEquals(SessionManager.ID_USUARIO_OFFLINE, SessionManager.usuarioActual.value?.id)
+        assertNull(SessionManager.token)
+    }
 }
