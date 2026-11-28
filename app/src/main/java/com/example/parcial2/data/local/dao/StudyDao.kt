@@ -165,6 +165,20 @@ class StudyDao(private val dbHelper: DbHelper) {
         return dbHelper.writableDatabase.insert(Resultados.TABLA, null, valores)
     }
 
+    /** Reasigna resultados guardados bajo un perfil offline provisional al usuario real sincronizado. */
+    fun reasignarResultados(origenUsuarioId: Int, destinoUsuarioId: Int): Int {
+        if (origenUsuarioId == destinoUsuarioId) return 0
+        val valores = ContentValues().apply {
+            put(Resultados.USUARIO_ID, destinoUsuarioId)
+        }
+        return dbHelper.writableDatabase.update(
+            Resultados.TABLA,
+            valores,
+            "${Resultados.USUARIO_ID} = ?",
+            arrayOf(origenUsuarioId.toString())
+        )
+    }
+
     // Resultados de un usuario, con el título de cada quiz, del más reciente al más antiguo
     fun obtenerHistorial(usuarioId: Int): List<HistorialItem> {
         val sql = """

@@ -1,17 +1,27 @@
 package com.example.parcial2.data.repository
 
+import com.example.parcial2.data.local.RegistroPendiente
+import com.example.parcial2.data.local.RegistroPendienteStore
+import com.example.parcial2.data.local.SessionManager
 import com.example.parcial2.data.remote.BackendApiService
 import com.example.parcial2.data.remote.dto.LoginRequestDto
 import com.example.parcial2.data.remote.dto.RegisterRequestDto
+import com.example.parcial2.domain.model.Usuario
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.IOException
 
 class UserRepository(
-    private val api: BackendApiService = BackendApiService.instancia
+    private val api: BackendApiService = BackendApiService.instancia,
+    private val registroPendienteStore: RegistroPendienteStore? = null,
+    private val hayInternet: () -> Boolean = { true }
 ) {
+
+    private val syncMutex = Mutex()
 
     suspend fun registrar(
         nombres: String,
@@ -28,15 +38,24 @@ class UserRepository(
 
         if (error != null) return@withContext ResultadoAuth.Error(error)
 
+        val nombresLimpios = nombres.trim()
+        val apellidosLimpios = apellidos.trim()
+        val emailLimpio = email.trim().lowercase()
+
+        if (!hayInternet() && registroPendienteStore != null) {
+            return@withContext guardarPendiente(nombresLimpios, apellidosLimpios, emailLimpio, password)
+        }
+
         try {
             val respuesta = api.register(
                 RegisterRequestDto(
-                    nombres = nombres.trim(),
-                    apellidos = apellidos.trim(),
-                    email = email.trim().lowercase(),
+                    nombres = nombresLimpios,
+                    apellidos = apellidosLimpios,
+                    email = emailLimpio,
                     password = password
                 )
             )
+            registroPendienteStore?.limpiar()
             ResultadoAuth.Exito(
                 usuario = respuesta.usuario.toDomain(),
                 token = respuesta.token
@@ -44,7 +63,11 @@ class UserRepository(
         } catch (e: HttpException) {
             ResultadoAuth.Error(mensajeDeHttp(e))
         } catch (_: IOException) {
-            ResultadoAuth.Error("Sin conexión con el servidor. Verifica tu red o que Spring Boot esté activo.")
+            if (registroPendienteStore != null) {
+                guardarPendiente(nombresLimpios, apellidosLimpios, emailLimpio, password)
+            } else {
+                ResultadoAuth.Error("Sin conexión con el servidor. Verifica tu red o que Spring Boot esté activo.")
+            }
         } catch (e: Exception) {
             ResultadoAuth.Error(e.message ?: "No se pudo crear la cuenta")
         }
@@ -58,10 +81,16 @@ class UserRepository(
             return@withContext ResultadoAuth.Error("Completa todos los campos")
         }
 
+        val emailLimpio = email.trim().lowercase()
+
+        if (!hayInternet()) {
+            return@withContext autenticarOfflineSiAplica(emailLimpio, password)
+        }
+
         try {
             val respuesta = api.login(
                 LoginRequestDto(
-                    email = email.trim().lowercase(),
+                    email = emailLimpio,
                     password = password
                 )
             )
@@ -72,9 +101,103 @@ class UserRepository(
         } catch (e: HttpException) {
             ResultadoAuth.Error(mensajeDeHttp(e))
         } catch (_: IOException) {
-            ResultadoAuth.Error("Sin conexión con el servidor. Verifica tu red o que Spring Boot esté activo.")
+            autenticarOfflineSiAplica(emailLimpio, password)
         } catch (e: Exception) {
             ResultadoAuth.Error(e.message ?: "Error al iniciar sesión")
+        }
+    }
+
+    fun obtenerRegistroPendiente(): RegistroPendiente? = registroPendienteStore?.obtener()
+
+    /**
+     * Si hay un registro guardado en modo offline, intenta enviarlo al backend.
+     * Solo descarta el registro si el servidor responde éxito o un error 4xx definitivo.
+     */
+    suspend fun sincronizarRegistroPendiente(): ResultadoSyncRegistro = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            val pendiente = registroPendienteStore?.obtener()
+                ?: return@withLock ResultadoSyncRegistro.NadaPendiente
+
+            if (!hayInternet()) {
+                return@withLock ResultadoSyncRegistro.SiguePendiente
+            }
+
+            try {
+                val respuesta = api.register(
+                    RegisterRequestDto(
+                        nombres = pendiente.nombres,
+                        apellidos = pendiente.apellidos,
+                        email = pendiente.email,
+                        password = pendiente.password
+                    )
+                )
+                registroPendienteStore.limpiar()
+                ResultadoSyncRegistro.Sincronizado(
+                    usuario = respuesta.usuario.toDomain(),
+                    token = respuesta.token
+                )
+            } catch (e: HttpException) {
+                if (e.code() in 400..499) {
+                    registroPendienteStore.limpiar()
+                    ResultadoSyncRegistro.Descartado(mensajeDeHttp(e))
+                } else {
+                    ResultadoSyncRegistro.SiguePendiente
+                }
+            } catch (_: IOException) {
+                ResultadoSyncRegistro.SiguePendiente
+            } catch (_: Exception) {
+                ResultadoSyncRegistro.SiguePendiente
+            }
+        }
+    }
+
+    private fun guardarPendiente(
+        nombres: String,
+        apellidos: String,
+        email: String,
+        password: String
+    ): ResultadoAuth.PendienteSync {
+        registroPendienteStore?.guardar(
+            RegistroPendiente(
+                nombres = nombres,
+                apellidos = apellidos,
+                email = email,
+                password = password
+            )
+        )
+        return ResultadoAuth.PendienteSync(
+            usuarioProvisional = Usuario(
+                id = SessionManager.ID_USUARIO_OFFLINE,
+                nombres = nombres,
+                apellidos = apellidos,
+                email = email
+            ),
+            mensaje = "Modo offline activo: tu cuenta ($email) quedó guardada y se registrará al volver internet."
+        )
+    }
+
+    private fun autenticarOfflineSiAplica(emailLimpio: String, password: String): ResultadoAuth {
+        val pendiente = registroPendienteStore?.obtener()
+        if (pendiente != null && pendiente.email == emailLimpio && pendiente.password == password) {
+            return ResultadoAuth.PendienteSync(
+                usuarioProvisional = Usuario(
+                    id = SessionManager.ID_USUARIO_OFFLINE,
+                    nombres = pendiente.nombres,
+                    apellidos = pendiente.apellidos,
+                    email = pendiente.email
+                ),
+                mensaje = "Modo offline activo con tu perfil pendiente ($emailLimpio)."
+            )
+        }
+        return ResultadoAuth.Error(mensajeSinConexionLogin(emailLimpio))
+    }
+
+    private fun mensajeSinConexionLogin(emailLimpio: String): String {
+        val pendiente = registroPendienteStore?.obtener()
+        return if (pendiente != null && pendiente.email == emailLimpio) {
+            "Tu cuenta ($emailLimpio) está guardada pendiente de registro. Se activará automáticamente cuando vuelva internet."
+        } else {
+            "Sin conexión con el servidor. Verifica tu red o que Spring Boot esté activo."
         }
     }
 

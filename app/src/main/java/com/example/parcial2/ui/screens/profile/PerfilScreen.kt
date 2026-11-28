@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -53,15 +54,17 @@ fun PerfilScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val usuario by SessionManager.usuarioActual.collectAsStateWithLifecycle()
+    val esSesionOffline by SessionManager.esSesionOffline.collectAsStateWithLifecycle()
 
-    // Cada vez que se abre el Perfil se recarga el historial (por si se hizo un quiz nuevo)
-    LaunchedEffect(Unit) {
+    // Recarga al entrar o si el perfil provisional se sincroniza con una cuenta real
+    LaunchedEffect(usuario?.id, esSesionOffline) {
         viewModel.cargar()
     }
 
     PerfilContent(
         usuario = usuario,
         uiState = uiState,
+        esSesionOffline = esSesionOffline,
         onCerrarSesion = onCerrarSesion,
         onReintentar = viewModel::cargar,
         modifier = modifier
@@ -75,6 +78,7 @@ fun PerfilContent(
     uiState: PerfilUiState,
     onCerrarSesion: () -> Unit,
     onReintentar: () -> Unit = {},
+    esSesionOffline: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -104,6 +108,31 @@ fun PerfilContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (esSesionOffline) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudQueue,
+                                contentDescription = "Perfil provisional offline",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Modo pseudo-seguro offline: tus resultados se guardan en este perfil y se vincularán a tu cuenta al recuperar conexión.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }

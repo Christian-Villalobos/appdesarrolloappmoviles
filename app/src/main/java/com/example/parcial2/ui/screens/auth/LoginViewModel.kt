@@ -6,6 +6,7 @@ import com.example.parcial2.data.local.SessionManager
 import com.example.parcial2.data.repository.ResultadoAuth
 import com.example.parcial2.data.repository.UserRepository
 import com.example.parcial2.data.repository.Validaciones
+import com.example.parcial2.domain.model.Usuario
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,10 +68,37 @@ class LoginViewModel(private val repository: UserRepository) : ViewModel() {
                     _uiState.update { it.copy(cargando = false) }
                     onExito()
                 }
+                is ResultadoAuth.PendienteSync -> {
+                    SessionManager.iniciarSesionOffline(resultado.usuarioProvisional)
+                    _uiState.update { it.copy(cargando = false) }
+                    onExito()
+                }
                 is ResultadoAuth.Error -> {
                     _uiState.update { it.copy(cargando = false, error = resultado.mensaje) }
                 }
             }
         }
+    }
+
+    /** Permite entrar sin conexión usando el perfil pendiente guardado o un perfil local provisional. */
+    fun entrarModoOffline(onExito: () -> Unit) {
+        val pendiente = repository.obtenerRegistroPendiente()
+        val perfilProvisional = if (pendiente != null) {
+            Usuario(
+                id = SessionManager.ID_USUARIO_OFFLINE,
+                nombres = pendiente.nombres,
+                apellidos = pendiente.apellidos,
+                email = pendiente.email
+            )
+        } else {
+            Usuario(
+                id = SessionManager.ID_USUARIO_OFFLINE,
+                nombres = "Invitado",
+                apellidos = "Offline",
+                email = "modo.offline@carabineros.cl"
+            )
+        }
+        SessionManager.iniciarSesionOffline(perfilProvisional)
+        onExito()
     }
 }

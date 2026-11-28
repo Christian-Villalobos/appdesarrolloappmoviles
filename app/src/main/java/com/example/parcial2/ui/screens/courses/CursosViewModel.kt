@@ -16,7 +16,10 @@ data class CursosUiState(
     val error: String? = null
 )
 
-class CursosViewModel(private val repository: StudyRepository) : ViewModel() {
+class CursosViewModel(
+    private val repository: StudyRepository,
+    private val estaConectado: StateFlow<Boolean>? = null
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CursosUiState())
     val uiState: StateFlow<CursosUiState> = _uiState.asStateFlow()
@@ -24,6 +27,21 @@ class CursosViewModel(private val repository: StudyRepository) : ViewModel() {
     // El bloque init se ejecuta apenas se crea el ViewModel: cargamos los cursos solos
     init {
         cargarCursos()
+        observarReconexion()
+    }
+
+    private fun observarReconexion() {
+        val flujoRed = estaConectado ?: return
+        viewModelScope.launch {
+            var estabaConectado = flujoRed.value
+            flujoRed.collect { conectadoAhora ->
+                val reconectado = !estabaConectado && conectadoAhora
+                estabaConectado = conectadoAhora
+                if (reconectado) {
+                    cargarCursos()
+                }
+            }
+        }
     }
 
     fun cargarCursos() {

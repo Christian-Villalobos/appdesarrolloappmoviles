@@ -19,6 +19,10 @@ object SessionManager {
     private const val KEY_EMAIL = "email"
     private const val KEY_TOKEN = "token"
     private const val KEY_EXPIRA_EN = "expira_en"
+    private const val KEY_ES_OFFLINE = "es_offline"
+
+    /** ID reservado en SQLite para resultados creados en sesión offline provisional. */
+    const val ID_USUARIO_OFFLINE = -2
 
     // 24 horas en milisegundos, según especificación del backend
     private const val DURACION_TOKEN_MS = 86_400_000L
@@ -31,6 +35,9 @@ object SessionManager {
 
     // Versión pública y de solo lectura: el resto de la app solo puede observarla
     val usuarioActual: StateFlow<Usuario?> = _usuarioActual.asStateFlow()
+
+    private val _esSesionOffline = MutableStateFlow(false)
+    val esSesionOffline: StateFlow<Boolean> = _esSesionOffline.asStateFlow()
 
     // Token JWT para autenticar peticiones contra el microservicio Spring Boot
     var token: String? = null
@@ -57,6 +64,7 @@ object SessionManager {
 
     fun iniciarSesion(usuario: Usuario, token: String? = null) {
         _usuarioActual.value = usuario
+        _esSesionOffline.value = false
         this.token = token
 
         val expiraEn = System.currentTimeMillis() + DURACION_TOKEN_MS
@@ -69,17 +77,56 @@ object SessionManager {
             ?.putString(KEY_EMAIL, usuario.email)
             ?.putString(KEY_TOKEN, token)
             ?.putLong(KEY_EXPIRA_EN, expiraEn)
+            ?.putBoolean(KEY_ES_OFFLINE, false)
+            ?.apply()
+    }
+
+    /** Inicia una sesión provisional local sin token para estudiar y guardar quizzes sin conexión. */
+    fun iniciarSesionOffline(usuario: Usuario) {
+        _usuarioActual.value = usuario
+        _esSesionOffline.value = true
+        this.token = null
+
+        prefs?.edit()
+            ?.putInt(KEY_ID, usuario.id)
+            ?.putString(KEY_NOMBRES, usuario.nombres)
+            ?.putString(KEY_APELLIDOS, usuario.apellidos)
+            ?.putString(KEY_EMAIL, usuario.email)
+            ?.remove(KEY_TOKEN)
+            ?.remove(KEY_EXPIRA_EN)
+            ?.putBoolean(KEY_ES_OFFLINE, true)
             ?.apply()
     }
 
     fun cerrarSesion() {
         _usuarioActual.value = null
+        _esSesionOffline.value = false
         token = null
         prefs?.edit()?.clear()?.apply()   // borramos todo lo guardado
     }
 
     private fun restaurarSesion() {
         val sp = prefs ?: return
+        val esOffline = sp.getBoolean(KEY_ES_OFFLINE, false)
+        val id = sp.getInt(KEY_ID, -1)
+        val email = sp.getString(KEY_EMAIL, null)
+
+        if (esOffline) {
+            if (id != -1 && email != null) {
+                _usuarioActual.value = Usuario(
+                    id = id,
+                    nombres = sp.getString(KEY_NOMBRES, "").orEmpty(),
+                    apellidos = sp.getString(KEY_APELLIDOS, "").orEmpty(),
+                    email = email
+                )
+                _esSesionOffline.value = true
+                token = null
+            } else {
+                cerrarSesion()
+            }
+            return
+        }
+
         val tokenGuardado = sp.getString(KEY_TOKEN, null)
         val expiraEn = sp.getLong(KEY_EXPIRA_EN, 0L)
 
@@ -89,8 +136,6 @@ object SessionManager {
             return
         }
 
-        val id = sp.getInt(KEY_ID, -1)
-        val email = sp.getString(KEY_EMAIL, null)
         if (id != -1 && email != null) {
             _usuarioActual.value = Usuario(
                 id = id,
@@ -98,6 +143,7 @@ object SessionManager {
                 apellidos = sp.getString(KEY_APELLIDOS, "").orEmpty(),
                 email = email
             )
+            _esSesionOffline.value = false
             token = tokenGuardado
         } else {
             cerrarSesion()

@@ -5,6 +5,7 @@ import com.example.parcial2.fakes.FakeFeriadosApi
 import com.example.parcial2.fakes.crearErrorHttp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -115,5 +116,22 @@ class HomeViewModelTest {
         val estado = viewModel.uiState.value
         assertNull(estado.errorFeriados)
         assertEquals(listOf("Navidad"), estado.feriados.map { it.localName })
+    }
+
+    @Test
+    fun `al recuperar conexion recarga los feriados automaticamente`() {
+        val flujoRed = MutableStateFlow(false)
+        api.respuesta = { throw IOException("sin red") }
+
+        val viewModel = HomeViewModel(api = api, estaConectado = flujoRed)
+        assertEquals("Sin conexión para cargar feriados legales.", viewModel.uiState.value.errorFeriados)
+
+        // Simulamos que vuelve internet
+        api.respuesta = { listOf(feriado(2, "Año Nuevo")) }
+        flujoRed.value = true
+
+        val estado = viewModel.uiState.value
+        assertNull(estado.errorFeriados)
+        assertEquals(listOf("Año Nuevo"), estado.feriados.map { it.localName })
     }
 }

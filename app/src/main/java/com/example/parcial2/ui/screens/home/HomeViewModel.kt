@@ -25,7 +25,8 @@ data class HomeUiState(
 // @JvmOverloads genera también un constructor sin argumentos, así que
 // viewModel() en el NavHost sigue funcionando, y en pruebas podremos pasar un "falso".
 class HomeViewModel @JvmOverloads constructor(
-    private val api: FeriadosApiService = FeriadosApiService.instancia
+    private val api: FeriadosApiService = FeriadosApiService.instancia,
+    private val estaConectado: StateFlow<Boolean>? = null
 ) : ViewModel() {
 
     val usuario: StateFlow<Usuario?> = SessionManager.usuarioActual
@@ -35,6 +36,21 @@ class HomeViewModel @JvmOverloads constructor(
 
     init {
         cargarFeriados()
+        observarReconexion()
+    }
+
+    private fun observarReconexion() {
+        val flujoRed = estaConectado ?: return
+        viewModelScope.launch {
+            var estabaConectado = flujoRed.value
+            flujoRed.collect { conectadoAhora ->
+                val reconectado = !estabaConectado && conectadoAhora
+                estabaConectado = conectadoAhora
+                if (reconectado && _uiState.value.errorFeriados != null) {
+                    cargarFeriados()
+                }
+            }
+        }
     }
 
     fun cargarFeriados() {
