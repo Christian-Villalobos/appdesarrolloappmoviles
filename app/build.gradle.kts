@@ -6,7 +6,7 @@ val localProperties = Properties().apply {
         file.inputStream().use { load(it) }
     }
 }
-val baseUrl: String = localProperties.getProperty("BASE_URL") ?: "http://10.0.2.2:8080/"
+val baseUrl: String = localProperties.getProperty("BASE_URL") ?: "https://aplicaciones-moviles-backend.onrender.com/"
 
 // Credenciales de firma: viven en keystore.properties, un archivo local fuera de Git
 val keystoreProperties = Properties().apply {

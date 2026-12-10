@@ -1,7 +1,9 @@
 package com.example.parcial2.data.repository
 
+import com.example.parcial2.data.local.SessionManager
 import com.example.parcial2.data.local.dao.StudyDao
 import com.example.parcial2.data.remote.BackendApiService
+import com.example.parcial2.data.remote.dto.GuardarResultadoRequestDto
 import com.example.parcial2.domain.model.Curso
 import com.example.parcial2.domain.model.HistorialItem
 import com.example.parcial2.domain.model.Pregunta
@@ -10,6 +12,8 @@ import com.example.parcial2.domain.model.ResultadoQuiz
 import com.example.parcial2.domain.model.UnidadConQuizzes
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.IOException
@@ -17,8 +21,13 @@ import java.io.IOException
 class StudyRepository(
     private val studyDao: StudyDao,
     private val api: BackendApiService = BackendApiService.instancia,
-    private val hayInternet: () -> Boolean = { true }
+    private val hayInternet: () -> Boolean = { true },
+    private val tieneSesionRemota: () -> Boolean = {
+        !SessionManager.esSesionOffline.value && !SessionManager.token.isNullOrBlank()
+    }
 ) {
+
+    private val mutexSyncResultados = Mutex()
 
     suspend fun obtenerCursos(): Result<List<Curso>> = ejecutarConRespaldo(
         remoto = { api.obtenerCursos().map { it.toDomain() } },
@@ -61,19 +70,98 @@ class StudyRepository(
     ): Result<ResultadoQuiz> = withContext(Dispatchers.IO) {
         try {
             val fecha = System.currentTimeMillis()
-            val id = studyDao.insertarResultado(usuarioId, quizId, aciertos, totalPreguntas, fecha, tituloQuiz)
+            val id = studyDao.insertarResultado(
+                usuarioId = usuarioId,
+                quizId = quizId,
+                aciertos = aciertos,
+                totalPreguntas = totalPreguntas,
+                fecha = fecha,
+                tituloQuiz = tituloQuiz,
+                sincronizado = false
+            )
             if (id == -1L) {
-                Result.failure(Exception("No se pudo guardar el resultado en el dispositivo."))
-            } else {
-                Result.success(ResultadoQuiz(id.toInt(), usuarioId, quizId, aciertos, totalPreguntas, fecha))
+                return@withContext Result.failure(Exception("No se pudo guardar el resultado en el dispositivo."))
             }
+
+            // Si hay conexión y sesión autenticada en el servidor, intentamos subirlo de inmediato.
+            // Si falla la red, queda guardado en SQLite como pendiente (sincronizado = 0) para reintentar luego.
+            if (hayInternet() && tieneSesionRemota() && usuarioId > 0) {
+                try {
+                    api.guardarResultado(
+                        GuardarResultadoRequestDto(
+                            quizId = quizId,
+                            aciertos = aciertos,
+                            totalPreguntas = totalPreguntas,
+                            fecha = fecha
+                        )
+                    )
+                    studyDao.marcarResultadoSincronizado(id.toInt())
+                } catch (_: Exception) {
+                    // Queda pendiente en SQLite para sincronización automática al reconectar
+                }
+            }
+
+            Result.success(ResultadoQuiz(id.toInt(), usuarioId, quizId, aciertos, totalPreguntas, fecha))
         } catch (e: Exception) {
             Result.failure(Exception(e.message ?: "Error al guardar el resultado."))
         }
     }
 
+    /**
+     * Sube al backend todos los resultados locales pendientes (sincronizado = 0) del usuario indicado.
+     * Devuelve la cantidad de resultados sincronizados exitosamente.
+     */
+    suspend fun sincronizarResultadosPendientes(usuarioId: Int): Int = mutexSyncResultados.withLock {
+        withContext(Dispatchers.IO) {
+            if (!hayInternet() || !tieneSesionRemota() || usuarioId <= 0) {
+                return@withContext 0
+            }
+
+            val pendientes = try {
+                studyDao.obtenerResultadosPendientes(usuarioId)
+            } catch (_: Exception) {
+                return@withContext 0
+            }
+
+            var sincronizados = 0
+            for (resultado in pendientes) {
+                try {
+                    api.guardarResultado(
+                        GuardarResultadoRequestDto(
+                            quizId = resultado.quizId,
+                            aciertos = resultado.aciertos,
+                            totalPreguntas = resultado.totalPreguntas,
+                            fecha = resultado.fecha
+                        )
+                    )
+                    studyDao.marcarResultadoSincronizado(resultado.id)
+                    sincronizados++
+                } catch (_: IOException) {
+                    // Se perdió la conexión en medio de la sincronización; los demás quedan pendientes
+                    break
+                } catch (e: HttpException) {
+                    if (e.code() == 401) break
+                    // Otros errores 4xx (ej. quiz borrado en servidor) se omiten para no bloquear el resto
+                } catch (_: Exception) {
+                    break
+                }
+            }
+            sincronizados
+        }
+    }
+
     suspend fun obtenerHistorial(usuarioId: Int): Result<List<HistorialItem>> =
         withContext(Dispatchers.IO) {
+            if (hayInternet() && tieneSesionRemota() && usuarioId > 0) {
+                sincronizarResultadosPendientes(usuarioId)
+                try {
+                    val remoto = api.obtenerResultados().map { it.toHistorialItem() }
+                    return@withContext Result.success(remoto)
+                } catch (_: Exception) {
+                    // Si falla la red o el servidor no responde, usamos el respaldo local de SQLite
+                }
+            }
+
             try {
                 Result.success(studyDao.obtenerHistorial(usuarioId))
             } catch (e: Exception) {
