@@ -124,15 +124,18 @@ data class QuizPreguntasResponseDto(
 data class GuardarResultadoRequestDto(
     @SerializedName("quizId") val quizId: Int,
     @SerializedName("aciertos") val aciertos: Int,
-    @SerializedName("totalPreguntas") val totalPreguntas: Int
+    @SerializedName("totalPreguntas") val totalPreguntas: Int,
+    @SerializedName("fecha") val fecha: Long? = null
 )
 
 data class ResultadoQuizDto(
     @SerializedName("id") val id: Int,
     @SerializedName("usuarioId") val usuarioId: Int,
     @SerializedName("quizId") val quizId: Int,
+    @SerializedName("tituloQuiz") val tituloQuiz: String = "",
     @SerializedName("aciertos") val aciertos: Int,
     @SerializedName("totalPreguntas") val totalPreguntas: Int,
+    @SerializedName("porcentaje") val porcentaje: Int = 0,
     @SerializedName("fecha") val fecha: Long
 ) {
     fun toDomain(): ResultadoQuiz = ResultadoQuiz(
@@ -142,6 +145,11 @@ data class ResultadoQuizDto(
         aciertos = aciertos,
         totalPreguntas = totalPreguntas,
         fecha = fecha
+    )
+
+    fun toHistorialItem(): HistorialItem = HistorialItem(
+        resultado = toDomain(),
+        tituloQuiz = tituloQuiz.ifBlank { "Quiz #$quizId" }
     )
 }
 

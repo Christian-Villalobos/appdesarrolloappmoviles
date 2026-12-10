@@ -151,6 +151,7 @@ fun AppNavGraph(
                         irAlHome()
                     }
                 }
+                studyRepository.sincronizarResultadosPendientes(resultadoSync.usuario.id)
                 snackbarHostState.currentSnackbarData?.dismiss()
                 snackbarHostState.showSnackbar(
                     message = "Cuenta ${resultadoSync.usuario.email} sincronizada y quizzes vinculados.",
@@ -166,7 +167,29 @@ fun AppNavGraph(
             }
             ResultadoSyncRegistro.NadaPendiente,
             ResultadoSyncRegistro.SiguePendiente -> {
-                if (previo == false) {
+                val uActual = SessionManager.usuarioActual.value
+                val resultadosSubidos = if (
+                    uActual != null &&
+                    !SessionManager.esSesionOffline.value &&
+                    uActual.id != SessionManager.ID_USUARIO_OFFLINE
+                ) {
+                    studyRepository.sincronizarResultadosPendientes(uActual.id)
+                } else {
+                    0
+                }
+
+                if (resultadosSubidos > 0) {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val texto = if (resultadosSubidos == 1) {
+                        "1 puntaje pendiente sincronizado con el servidor."
+                    } else {
+                        "$resultadosSubidos puntajes pendientes sincronizados con el servidor."
+                    }
+                    snackbarHostState.showSnackbar(
+                        message = texto,
+                        duration = SnackbarDuration.Short
+                    )
+                } else if (previo == false) {
                     snackbarHostState.currentSnackbarData?.dismiss()
                     snackbarHostState.showSnackbar(
                         message = "Conexión a internet restablecida.",
@@ -177,7 +200,7 @@ fun AppNavGraph(
         }
     }
 
-    // Si entra a una sesión real (no offline), migra resultados guardados en el perfil provisional
+    // Si entra a una sesión real (no offline), migra resultados guardados en el perfil provisional y los sincroniza
     LaunchedEffect(usuario?.id, esSesionOffline) {
         val u = usuario
         if (u != null && !esSesionOffline && u.id != SessionManager.ID_USUARIO_OFFLINE) {
@@ -185,6 +208,9 @@ fun AppNavGraph(
                 origenUsuarioId = SessionManager.ID_USUARIO_OFFLINE,
                 destinoUsuarioId = u.id
             )
+            if (conectado) {
+                studyRepository.sincronizarResultadosPendientes(u.id)
+            }
         }
     }
 
