@@ -95,7 +95,8 @@ class DbHelper private constructor(context: Context) :
                 ${Resultados.TITULO_QUIZ} TEXT NOT NULL DEFAULT '',
                 ${Resultados.ACIERTOS} INTEGER NOT NULL,
                 ${Resultados.TOTAL_PREGUNTAS} INTEGER NOT NULL,
-                ${Resultados.FECHA} INTEGER NOT NULL
+                ${Resultados.FECHA} INTEGER NOT NULL,
+                ${Resultados.SINCRONIZADO} INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -119,8 +120,14 @@ class DbHelper private constructor(context: Context) :
         SeedData.insertar(db)
     }
 
-    // Se ejecuta si se sube DB_VERSION. Como es una app académica, se borra y recrea todo
+    // Se ejecuta si se sube DB_VERSION. De v4 a v5 preservamos los resultados locales agregando la columna sincronizado.
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion == 4 && newVersion == 5) {
+            db.execSQL(
+                "ALTER TABLE ${Resultados.TABLA} ADD COLUMN ${Resultados.SINCRONIZADO} INTEGER NOT NULL DEFAULT 0"
+            )
+            return
+        }
         db.execSQL("DROP TABLE IF EXISTS ${Archivos.TABLA}")
         db.execSQL("DROP TABLE IF EXISTS ${Resultados.TABLA}")
         db.execSQL("DROP TABLE IF EXISTS ${Preguntas.TABLA}")

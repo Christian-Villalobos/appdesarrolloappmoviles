@@ -152,7 +152,8 @@ class StudyDao(private val dbHelper: DbHelper) {
         aciertos: Int,
         totalPreguntas: Int,
         fecha: Long,
-        tituloQuiz: String = ""
+        tituloQuiz: String = "",
+        sincronizado: Boolean = false
     ): Long {
         val valores = ContentValues().apply {
             put(Resultados.USUARIO_ID, usuarioId)
@@ -161,8 +162,51 @@ class StudyDao(private val dbHelper: DbHelper) {
             put(Resultados.ACIERTOS, aciertos)
             put(Resultados.TOTAL_PREGUNTAS, totalPreguntas)
             put(Resultados.FECHA, fecha)
+            put(Resultados.SINCRONIZADO, if (sincronizado) 1 else 0)
         }
         return dbHelper.writableDatabase.insert(Resultados.TABLA, null, valores)
+    }
+
+    /** Devuelve los resultados de un usuario que todavía no han sido sincronizados con el backend. */
+    fun obtenerResultadosPendientes(usuarioId: Int): List<ResultadoQuiz> {
+        val cursor = dbHelper.readableDatabase.query(
+            Resultados.TABLA,
+            null,
+            "${Resultados.USUARIO_ID} = ? AND ${Resultados.SINCRONIZADO} = 0",
+            arrayOf(usuarioId.toString()),
+            null,
+            null,
+            "${Resultados.FECHA} ASC, ${Resultados.ID} ASC"
+        )
+        return cursor.use {
+            val lista = mutableListOf<ResultadoQuiz>()
+            while (it.moveToNext()) {
+                lista.add(
+                    ResultadoQuiz(
+                        id = it.leerInt(Resultados.ID),
+                        usuarioId = it.leerInt(Resultados.USUARIO_ID),
+                        quizId = it.leerInt(Resultados.QUIZ_ID),
+                        aciertos = it.leerInt(Resultados.ACIERTOS),
+                        totalPreguntas = it.leerInt(Resultados.TOTAL_PREGUNTAS),
+                        fecha = it.getLong(it.getColumnIndexOrThrow(Resultados.FECHA))
+                    )
+                )
+            }
+            lista
+        }
+    }
+
+    /** Marca un resultado local como ya sincronizado con el servidor. */
+    fun marcarResultadoSincronizado(idLocal: Int): Int {
+        val valores = ContentValues().apply {
+            put(Resultados.SINCRONIZADO, 1)
+        }
+        return dbHelper.writableDatabase.update(
+            Resultados.TABLA,
+            valores,
+            "${Resultados.ID} = ?",
+            arrayOf(idLocal.toString())
+        )
     }
 
     /** Reasigna resultados guardados bajo un perfil offline provisional al usuario real sincronizado. */

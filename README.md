@@ -6,21 +6,22 @@ Aplicación móvil Android desarrollada en Kotlin con Jetpack Compose para el es
 
 ## Funcionalidades Principales
 
-- **Autenticación y Registro**:
+- **Autenticación, Registro y Modo Offline**:
   - Validación de correo institucional con dominio exclusivo `@carabineros.cl`.
   - Verificación de contraseña robusta (longitud mínima, mayúscula y número).
   - Manejo de sesión persistente mediante `SessionManager` (`EncryptedSharedPreferences`) y autenticación basada en tokens JWT (con expiración de 24 h y redirección al Login ante respuestas `401`).
+  - Soporte de modo offline y registro pendiente cifrado (`EncryptedRegistroPendienteStore`) con sincronización automática al recuperar conexión.
 - **Cursos, Unidades y Quizzes**:
   - Navegación estructurada: Cursos → Unidades → Quizzes.
   - Cuestionarios interactivos de selección múltiple (alternativas A, B, C y D).
   - Retroalimentación inmediata tras cada respuesta con justificación legal asociada.
-  - Resumen al finalizar el quiz con porcentaje de aciertos y guardado de resultados.
+  - Resumen al finalizar el quiz con porcentaje de aciertos y guardado de resultados **offline-first** (SQLite local + sincronización automática a `POST /api/resultados` en Render/Neon al haber conexión).
 - **Materiales de Estudio**:
   - Consulta, subida local y descarga de archivos de apoyo por unidad formativa (con límite de hasta 10 MB vía Storage Access Framework y persistencia interna).
 - **Inicio (Home)**:
   - Saludo al usuario en sesión y consulta de los próximos feriados nacionales en Chile consumiendo la API externa de Nager.Date.
 - **Perfil y Estadísticas**:
-  - Visualización del historial de intentos realizados y cálculo de promedio general de rendimiento.
+  - Visualización del historial de intentos realizados (sincronizado con `GET /api/resultados` y respaldo local en SQLite) y cálculo de promedio general de rendimiento.
   - Cierre de sesión seguro con diálogo de confirmación.
 
 ---
@@ -37,8 +38,9 @@ Aplicación móvil Android desarrollada en Kotlin con Jetpack Compose para el es
 - **Persistencia Local**:
   - SQLite nativo mediante `SQLiteOpenHelper` (`DbHelper`, `DbContract`, `SeedData`).
   - Patrón DAO (`UserDao`, `StudyDao`, `ArchivoDao`).
-- **Estrategia Híbrida / Respaldo**:
-  - Los repositorios intentan sincronizar y consumir datos desde el microservicio backend REST, recurriendo a la base de datos local SQLite en caso de fallos de red.
+- **Estrategia Híbrida / Offline-First**:
+  - Monitoreo de conectividad en tiempo real (`MonitorConectividad` + `BannerOffline`).
+  - Los repositorios consumen el microservicio Spring Boot desplegado en **Render** (con base de datos **PostgreSQL en Neon**), respaldándose en SQLite local sin conexión y sincronizando automáticamente registros y puntajes pendientes al reconectar.
 
 ---
 
@@ -110,7 +112,8 @@ com.example.parcial2
 El proyecto incluye tests unitarios para repositorios, validaciones, modelos y ViewModels utilizando JUnit 4, corrutinas de prueba y fakes para desacoplar el acceso a red:
 
 - `ValidacionesTest`: Reglas de validación de nombres, correo institucional, contraseña y confirmación.
-- `UserRepositoryTest`: Casos de éxito y error en registro e inicio de sesión frente a respuestas simuladas de la API.
+- `UserRepositoryTest`: Casos de éxito, error y sincronización offline en registro e inicio de sesión frente a respuestas simuladas de la API.
+- `StudyRepositoryTest`: Lectura offline desde SQLite, migración de resultados provisionales, guardado híbrido y sincronización automática de puntajes pendientes.
 - `ResultadoQuizTest`: Cálculo de propiedades como porcentaje de aciertos.
 - `LoginViewModelTest`: Comportamiento reactivo, estados UI y validaciones del login.
 - `HomeViewModelTest`: Carga de feriados y manejo de errores en Home.
@@ -130,8 +133,12 @@ Para ejecutar los tests unitarios:
 
 - **Android SDK**: `minSdk 33`, `targetSdk 37`, `compileSdk 37`.
 - **Java**: Versión 11.
-- **Configuración local (`local.properties`)**:
-  - Permite definir la URL base del microservicio `quiz-carabineros-backend` (puerto `8080`):
+- **Configuración de URL base (`local.properties`)**:
+  - Por defecto (y en producción), la app apunta al backend desplegado en Render:
+    ```properties
+    BASE_URL=https://aplicaciones-moviles-backend.onrender.com/
+    ```
+  - Para desarrollo local contra `quiz-carabineros-backend` (puerto `8080`):
     - **Emulador Android:** `BASE_URL=http://10.0.2.2:8080/`
     - **Dispositivo físico (misma red Wi-Fi):** `BASE_URL=http://<IP_LOCAL_DE_TU_PC>:8080/`
   - **Alternativa si `10.0.2.2` da timeout (firewalls/antivirus o PCs de laboratorio):**

@@ -3,7 +3,7 @@ package com.example.parcial2.data.local.db
 object DbContract {
 
     const val DB_NAME = "parcial2.db"
-    const val DB_VERSION = 4
+    const val DB_VERSION = 5
 
     object Usuarios {
         const val TABLA = "usuarios"
@@ -57,6 +57,7 @@ object DbContract {
         const val ACIERTOS = "aciertos"
         const val TOTAL_PREGUNTAS = "total_preguntas"
         const val FECHA = "fecha"
+        const val SINCRONIZADO = "sincronizado"
     }
 
     object Archivos {
