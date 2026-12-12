@@ -37,6 +37,7 @@ fun LoginScreen(
     viewModel: LoginViewModel,
     onLoginSuccess: () -> Unit,
     onIrARegistro: () -> Unit,
+    onIrARecuperarPassword: () -> Unit = {},
     estaConectado: Boolean = true,
     onEntrarOffline: () -> Unit = {}
 ) {
@@ -48,6 +49,7 @@ fun LoginScreen(
         onPasswordChange = viewModel::onPasswordChange,
         onIngresar = { viewModel.iniciarSesion(onLoginSuccess) },
         onIrARegistro = onIrARegistro,
+        onIrARecuperarPassword = onIrARecuperarPassword,
         estaConectado = estaConectado,
         onEntrarOffline = onEntrarOffline
     )
@@ -61,6 +63,7 @@ fun LoginContent(
     onPasswordChange: (String) -> Unit,
     onIngresar: () -> Unit,
     onIrARegistro: () -> Unit,
+    onIrARecuperarPassword: () -> Unit = {},
     estaConectado: Boolean = true,
     onEntrarOffline: () -> Unit = {}
 ) {
@@ -130,6 +133,10 @@ fun LoginContent(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            TextButton(onClick = onIrARecuperarPassword) {
+                Text("¿Olvidaste tu contraseña?")
+            }
 
             TextButton(onClick = onIrARegistro) {
                 Text("¿No tienes cuenta? Regístrate")

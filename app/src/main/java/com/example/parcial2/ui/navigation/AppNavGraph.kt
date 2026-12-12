@@ -46,6 +46,8 @@ import com.example.parcial2.ui.components.DialogConfirmacion
 import com.example.parcial2.ui.components.ItemBarra
 import com.example.parcial2.ui.screens.auth.LoginScreen
 import com.example.parcial2.ui.screens.auth.LoginViewModel
+import com.example.parcial2.ui.screens.auth.RecuperarPasswordScreen
+import com.example.parcial2.ui.screens.auth.RecuperarPasswordViewModel
 import com.example.parcial2.ui.screens.auth.RegistroScreen
 import com.example.parcial2.ui.screens.auth.RegistroViewModel
 import com.example.parcial2.ui.screens.courses.CursoDetalleScreen
@@ -259,8 +261,21 @@ fun AppNavGraph(
                     viewModel = viewModel,
                     onLoginSuccess = irAlHome,
                     onIrARegistro = { navController.navigate(NavRoutes.Registro.ruta) },
+                    onIrARecuperarPassword = { navController.navigate(NavRoutes.RecuperarPassword.ruta) },
                     estaConectado = conectado,
                     onEntrarOffline = { viewModel.entrarModoOffline(irAlHome) }
+                )
+            }
+
+            composable(NavRoutes.RecuperarPassword.ruta) {
+                val viewModel: RecuperarPasswordViewModel = viewModel(
+                    factory = viewModelFactory {
+                        initializer { RecuperarPasswordViewModel() }
+                    }
+                )
+                RecuperarPasswordScreen(
+                    viewModel = viewModel,
+                    onVolverALogin = volverAtras
                 )
             }
 

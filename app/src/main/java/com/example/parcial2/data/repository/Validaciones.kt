@@ -38,4 +38,14 @@ object Validaciones {
         password != confirmacion -> "Las contraseñas no coinciden"
         else -> null
     }
+
+    fun validarCodigoVerificacion(codigo: String): String? {
+        val limpio = codigo.trim()
+        return when {
+            limpio.isEmpty() -> "Ingresa el código de verificación"
+            limpio.length != 6 || !limpio.all { it.isDigit() } ->
+                "El código debe tener exactamente 6 dígitos numéricos"
+            else -> null
+        }
+    }
 }
