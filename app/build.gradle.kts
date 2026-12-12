@@ -20,6 +20,7 @@ val tieneKeystore = keystoreProperties.containsKey("storeFile")
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    jacoco
 }
 
 android {
@@ -69,6 +70,36 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+tasks.register<JacocoReport>("jacocoTestReport") {
+    dependsOn("testDebugUnitTest")
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+
+    val clasesLogica = fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes")) {
+        include(
+            "com/example/parcial2/data/repository/**",
+            "com/example/parcial2/domain/model/**",
+            "com/example/parcial2/ui/screens/**/*ViewModel*",
+            "com/example/parcial2/ui/screens/**/*UiState*"
+        )
+        exclude(
+            "**/*\$Companion*",
+            "**/*\$DefaultImpls*"
+        )
+    }
+
+    classDirectories.setFrom(clasesLogica)
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("jacoco/testDebugUnitTest.exec", "outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+        }
+    )
 }
 
 dependencies {
