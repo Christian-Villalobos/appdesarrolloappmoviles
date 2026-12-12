@@ -296,7 +296,7 @@ fun AppNavGraph(
             composable(NavRoutes.RecuperarPassword.ruta) {
                 val viewModel: RecuperarPasswordViewModel = viewModel(
                     factory = viewModelFactory {
-                        initializer { RecuperarPasswordViewModel() }
+                        initializer { RecuperarPasswordViewModel(userRepository) }
                     }
                 )
                 RecuperarPasswordScreen(

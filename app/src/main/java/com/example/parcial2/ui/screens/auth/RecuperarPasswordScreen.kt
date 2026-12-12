@@ -4,10 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,17 +13,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.Pin
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,12 +51,9 @@ fun RecuperarPasswordScreen(
     RecuperarPasswordContent(
         uiState = uiState,
         onEmailChange = viewModel::onEmailChange,
-        onCodigoChange = viewModel::onCodigoChange,
         onNuevaPasswordChange = viewModel::onNuevaPasswordChange,
         onConfirmacionChange = viewModel::onConfirmacionChange,
-        onSolicitarCodigo = viewModel::solicitarCodigo,
         onRestablecerPassword = viewModel::restablecerPassword,
-        onCambiarCorreo = viewModel::volverAlPasoCorreo,
         onVolverALogin = onVolverALogin
     )
 }
@@ -73,12 +63,9 @@ fun RecuperarPasswordScreen(
 fun RecuperarPasswordContent(
     uiState: RecuperarPasswordUiState,
     onEmailChange: (String) -> Unit,
-    onCodigoChange: (String) -> Unit,
     onNuevaPasswordChange: (String) -> Unit,
     onConfirmacionChange: (String) -> Unit,
-    onSolicitarCodigo: () -> Unit,
     onRestablecerPassword: () -> Unit,
-    onCambiarCorreo: () -> Unit,
     onVolverALogin: () -> Unit
 ) {
     Surface(
@@ -100,23 +87,13 @@ fun RecuperarPasswordContent(
                 label = "transicion_recuperar_password"
             ) { paso ->
                 when (paso) {
-                    PasoRecuperacion.SOLICITAR_CODIGO -> {
-                        PasoSolicitarCodigo(
+                    PasoRecuperacion.FORMULARIO -> {
+                        FormularioRecuperarPassword(
                             uiState = uiState,
                             onEmailChange = onEmailChange,
-                            onSolicitarCodigo = onSolicitarCodigo,
-                            onVolverALogin = onVolverALogin
-                        )
-                    }
-
-                    PasoRecuperacion.RESTABLECER_PASSWORD -> {
-                        PasoRestablecerPassword(
-                            uiState = uiState,
-                            onCodigoChange = onCodigoChange,
                             onNuevaPasswordChange = onNuevaPasswordChange,
                             onConfirmacionChange = onConfirmacionChange,
                             onRestablecerPassword = onRestablecerPassword,
-                            onCambiarCorreo = onCambiarCorreo,
                             onVolverALogin = onVolverALogin
                         )
                     }
@@ -124,6 +101,7 @@ fun RecuperarPasswordContent(
                     PasoRecuperacion.COMPLETADO -> {
                         PasoCompletado(
                             email = uiState.email,
+                            mensaje = uiState.mensajeExito ?: "Contraseña actualizada correctamente",
                             onVolverALogin = onVolverALogin
                         )
                     }
@@ -134,10 +112,12 @@ fun RecuperarPasswordContent(
 }
 
 @Composable
-private fun PasoSolicitarCodigo(
+private fun FormularioRecuperarPassword(
     uiState: RecuperarPasswordUiState,
     onEmailChange: (String) -> Unit,
-    onSolicitarCodigo: () -> Unit,
+    onNuevaPasswordChange: (String) -> Unit,
+    onConfirmacionChange: (String) -> Unit,
+    onRestablecerPassword: () -> Unit,
     onVolverALogin: () -> Unit
 ) {
     Column(
@@ -164,13 +144,13 @@ private fun PasoSolicitarCodigo(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Ingresa tu correo institucional @carabineros.cl para enviarte un código de verificación de 6 dígitos.",
-            style = MaterialTheme.typography.bodyMedium,
+            text = "Ingresa tu correo institucional @carabineros.cl y define tu nueva contraseña (mínimo 6 caracteres, una mayúscula y un número).",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         CampoTexto(
             value = uiState.email,
@@ -179,92 +159,6 @@ private fun PasoSolicitarCodigo(
             icono = Icons.Default.Email,
             tipoTeclado = KeyboardType.Email,
             error = uiState.errorEmail
-        )
-
-        if (uiState.errorGeneral != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = uiState.errorGeneral,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.align(Alignment.Start)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        BotonPrincipal(
-            texto = "Enviar código de verificación",
-            onClick = onSolicitarCodigo,
-            cargando = uiState.cargando,
-            habilitado = uiState.puedeSolicitarCodigo
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        TextButton(onClick = onVolverALogin) {
-            Text("Volver a Iniciar Sesión")
-        }
-    }
-}
-
-@Composable
-private fun PasoRestablecerPassword(
-    uiState: RecuperarPasswordUiState,
-    onCodigoChange: (String) -> Unit,
-    onNuevaPasswordChange: (String) -> Unit,
-    onConfirmacionChange: (String) -> Unit,
-    onRestablecerPassword: () -> Unit,
-    onCambiarCorreo: () -> Unit,
-    onVolverALogin: () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Restablecer Contraseña",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        if (uiState.mensajeInfo != null) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = uiState.mensajeInfo,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-
-        CampoTexto(
-            value = uiState.codigo,
-            onValueChange = onCodigoChange,
-            label = "Código de verificación (6 dígitos)",
-            icono = Icons.Default.Pin,
-            tipoTeclado = KeyboardType.Number,
-            error = uiState.errorCodigo
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -301,14 +195,10 @@ private fun PasoRestablecerPassword(
             texto = "Actualizar Contraseña",
             onClick = onRestablecerPassword,
             cargando = uiState.cargando,
-            habilitado = uiState.puedeRestablecer
+            habilitado = uiState.puedeEnviar
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-
-        TextButton(onClick = onCambiarCorreo) {
-            Text("Usar otro correo")
-        }
 
         TextButton(onClick = onVolverALogin) {
             Text("Volver a Iniciar Sesión")
@@ -319,6 +209,7 @@ private fun PasoRestablecerPassword(
 @Composable
 private fun PasoCompletado(
     email: String,
+    mensaje: String,
     onVolverALogin: () -> Unit
 ) {
     Column(
@@ -345,7 +236,7 @@ private fun PasoCompletado(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Ya puedes iniciar sesión con tu cuenta $email usando tu nueva contraseña.",
+            text = "$mensaje. Ya puedes iniciar sesión con $email usando tu nueva contraseña.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -362,17 +253,14 @@ private fun PasoCompletado(
 
 @Preview(showBackground = true)
 @Composable
-fun RecuperarPasswordSolicitarPreview() {
+fun RecuperarPasswordFormularioPreview() {
     Parcial2Theme {
         RecuperarPasswordContent(
             uiState = RecuperarPasswordUiState(email = "juan.perez@carabineros.cl"),
             onEmailChange = {},
-            onCodigoChange = {},
             onNuevaPasswordChange = {},
             onConfirmacionChange = {},
-            onSolicitarCodigo = {},
             onRestablecerPassword = {},
-            onCambiarCorreo = {},
             onVolverALogin = {}
         )
     }
@@ -380,21 +268,18 @@ fun RecuperarPasswordSolicitarPreview() {
 
 @Preview(showBackground = true)
 @Composable
-fun RecuperarPasswordRestablecerPreview() {
+fun RecuperarPasswordCompletadoPreview() {
     Parcial2Theme {
         RecuperarPasswordContent(
             uiState = RecuperarPasswordUiState(
-                paso = PasoRecuperacion.RESTABLECER_PASSWORD,
+                paso = PasoRecuperacion.COMPLETADO,
                 email = "juan.perez@carabineros.cl",
-                mensajeInfo = "Si el correo juan.perez@carabineros.cl está registrado, recibirás un código de 6 dígitos."
+                mensajeExito = "Contraseña actualizada correctamente"
             ),
             onEmailChange = {},
-            onCodigoChange = {},
             onNuevaPasswordChange = {},
             onConfirmacionChange = {},
-            onSolicitarCodigo = {},
             onRestablecerPassword = {},
-            onCambiarCorreo = {},
             onVolverALogin = {}
         )
     }

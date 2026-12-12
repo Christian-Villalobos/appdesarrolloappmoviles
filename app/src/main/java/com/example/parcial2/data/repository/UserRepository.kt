@@ -6,6 +6,7 @@ import com.example.parcial2.data.local.SessionManager
 import com.example.parcial2.data.remote.BackendApiService
 import com.example.parcial2.data.remote.dto.LoginRequestDto
 import com.example.parcial2.data.remote.dto.RegisterRequestDto
+import com.example.parcial2.data.remote.dto.ResetPasswordRequestDto
 import com.example.parcial2.domain.model.Usuario
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +105,44 @@ class UserRepository(
             autenticarOfflineSiAplica(emailLimpio, password)
         } catch (e: Exception) {
             ResultadoAuth.Error(e.message ?: "Error al iniciar sesión")
+        }
+    }
+
+    suspend fun restablecerPassword(
+        email: String,
+        nuevaPassword: String,
+        confirmacion: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val error = Validaciones.validarEmail(email)
+            ?: Validaciones.validarPassword(nuevaPassword)
+            ?: Validaciones.validarConfirmacion(nuevaPassword, confirmacion)
+
+        if (error != null) return@withContext Result.failure(Exception(error))
+
+        if (!hayInternet()) {
+            return@withContext Result.failure(
+                Exception("Necesitas conexión a internet para restablecer tu contraseña.")
+            )
+        }
+
+        val emailLimpio = email.trim().lowercase()
+
+        try {
+            val respuesta = api.resetPassword(
+                ResetPasswordRequestDto(
+                    email = emailLimpio,
+                    newPassword = nuevaPassword
+                )
+            )
+            Result.success(respuesta.message.ifBlank { "Contraseña actualizada correctamente" })
+        } catch (e: HttpException) {
+            Result.failure(Exception(mensajeDeHttp(e)))
+        } catch (_: IOException) {
+            Result.failure(
+                Exception("Sin conexión con el servidor. Verifica tu red e intenta nuevamente.")
+            )
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "No se pudo restablecer la contraseña"))
         }
     }
 
@@ -216,6 +255,7 @@ class UserRepository(
         return when (e.code()) {
             400 -> "Datos inválidos"
             401 -> "Correo o contraseña incorrectos"
+            404 -> "No existe un usuario registrado con ese correo electrónico"
             409 -> "Ya existe una cuenta con ese correo"
             in 500..599 -> "Error interno en el servidor (${e.code()})"
             else -> "Error del servidor (${e.code()})"

@@ -7,6 +7,8 @@ import com.example.parcial2.data.remote.dto.GuardarResultadoRequestDto
 import com.example.parcial2.data.remote.dto.LoginRequestDto
 import com.example.parcial2.data.remote.dto.QuizPreguntasResponseDto
 import com.example.parcial2.data.remote.dto.RegisterRequestDto
+import com.example.parcial2.data.remote.dto.ResetPasswordRequestDto
+import com.example.parcial2.data.remote.dto.ResetPasswordResponseDto
 import com.example.parcial2.data.remote.dto.ResultadoQuizDto
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -24,6 +26,9 @@ interface BackendApiService {
 
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequestDto): AuthResponseDto
+
+    @POST("api/auth/reset-password")
+    suspend fun resetPassword(@Body request: ResetPasswordRequestDto): ResetPasswordResponseDto
 
     @GET("api/cursos")
     suspend fun obtenerCursos(): List<CursoDto>
