@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets
 sealed class NavRoutes(val ruta: String) {
     data object Login : NavRoutes("login")
     data object Registro : NavRoutes("registro")
+    data object RecuperarPassword : NavRoutes("recuperar_password")
     data object Home : NavRoutes("home")
     data object Cursos : NavRoutes("cursos")
     data object Perfil : NavRoutes("perfil")

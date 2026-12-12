@@ -24,6 +24,15 @@ data class RegisterRequestDto(
     @SerializedName("password") val password: String
 )
 
+data class ResetPasswordRequestDto(
+    @SerializedName("email") val email: String,
+    @SerializedName("newPassword") val newPassword: String
+)
+
+data class ResetPasswordResponseDto(
+    @SerializedName("message") val message: String
+)
+
 data class UsuarioDto(
     @SerializedName("id") val id: Int,
     @SerializedName("nombres") val nombres: String,
