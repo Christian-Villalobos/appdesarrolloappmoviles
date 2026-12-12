@@ -13,7 +13,9 @@ import kotlinx.coroutines.launch
 data class CursosUiState(
     val cursos: List<Curso> = emptyList(),
     val cargando: Boolean = true,
-    val error: String? = null
+    val guardando: Boolean = false,
+    val error: String? = null,
+    val mensaje: String? = null
 )
 
 class CursosViewModel(
@@ -56,5 +58,77 @@ class CursosViewModel(
                 }
             )
         }
+    }
+
+    fun crearCurso(nombre: String, descripcion: String, onExito: () -> Unit = {}) {
+        _uiState.update { it.copy(guardando = true, mensaje = null) }
+        viewModelScope.launch {
+            repository.crearCurso(nombre, descripcion).fold(
+                onSuccess = { nuevo ->
+                    _uiState.update {
+                        it.copy(
+                            cursos = it.cursos + nuevo,
+                            guardando = false,
+                            mensaje = "Curso \"${nuevo.nombre}\" creado correctamente."
+                        )
+                    }
+                    onExito()
+                },
+                onFailure = { e ->
+                    _uiState.update {
+                        it.copy(guardando = false, mensaje = e.message ?: "No se pudo crear el curso.")
+                    }
+                }
+            )
+        }
+    }
+
+    fun actualizarCurso(cursoId: Int, nombre: String, descripcion: String, onExito: () -> Unit = {}) {
+        _uiState.update { it.copy(guardando = true, mensaje = null) }
+        viewModelScope.launch {
+            repository.actualizarCurso(cursoId, nombre, descripcion).fold(
+                onSuccess = { actualizado ->
+                    _uiState.update { estado ->
+                        estado.copy(
+                            cursos = estado.cursos.map { if (it.id == cursoId) actualizado else it },
+                            guardando = false,
+                            mensaje = "Curso actualizado correctamente."
+                        )
+                    }
+                    onExito()
+                },
+                onFailure = { e ->
+                    _uiState.update {
+                        it.copy(guardando = false, mensaje = e.message ?: "No se pudo actualizar el curso.")
+                    }
+                }
+            )
+        }
+    }
+
+    fun eliminarCurso(cursoId: Int) {
+        _uiState.update { it.copy(guardando = true, mensaje = null) }
+        viewModelScope.launch {
+            repository.eliminarCurso(cursoId).fold(
+                onSuccess = {
+                    _uiState.update { estado ->
+                        estado.copy(
+                            cursos = estado.cursos.filterNot { it.id == cursoId },
+                            guardando = false,
+                            mensaje = "Curso eliminado correctamente."
+                        )
+                    }
+                },
+                onFailure = { e ->
+                    _uiState.update {
+                        it.copy(guardando = false, mensaje = e.message ?: "No se pudo eliminar el curso.")
+                    }
+                }
+            )
+        }
+    }
+
+    fun mensajeConsumido() {
+        _uiState.update { it.copy(mensaje = null) }
     }
 }

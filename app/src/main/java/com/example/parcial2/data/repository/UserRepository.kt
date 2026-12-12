@@ -7,6 +7,7 @@ import com.example.parcial2.data.remote.BackendApiService
 import com.example.parcial2.data.remote.dto.LoginRequestDto
 import com.example.parcial2.data.remote.dto.RegisterRequestDto
 import com.example.parcial2.data.remote.dto.ResetPasswordRequestDto
+import com.example.parcial2.data.remote.dto.UpdateUsuarioRequestDto
 import com.example.parcial2.domain.model.Usuario
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
@@ -143,6 +144,78 @@ class UserRepository(
             )
         } catch (e: Exception) {
             Result.failure(Exception(e.message ?: "No se pudo restablecer la contraseña"))
+        }
+    }
+
+    suspend fun actualizarPerfil(
+        usuarioId: Int,
+        nombres: String,
+        apellidos: String,
+        email: String,
+        nuevaPassword: String? = null
+    ): Result<Usuario> = withContext(Dispatchers.IO) {
+        val passwordLimpia = nuevaPassword?.takeIf { it.isNotBlank() }
+        val error = Validaciones.validarNombre(nombres, "Nombres")
+            ?: Validaciones.validarNombre(apellidos, "Apellidos")
+            ?: Validaciones.validarEmail(email)
+            ?: passwordLimpia?.let { Validaciones.validarPassword(it) }
+
+        if (error != null) return@withContext Result.failure(Exception(error))
+
+        if (!hayInternet()) {
+            return@withContext Result.failure(
+                Exception("Necesitas conexión a internet para modificar tu perfil.")
+            )
+        }
+
+        try {
+            val actualizado = api.actualizarUsuario(
+                usuarioId = usuarioId,
+                request = UpdateUsuarioRequestDto(
+                    nombres = nombres.trim(),
+                    apellidos = apellidos.trim(),
+                    email = email.trim().lowercase(),
+                    password = passwordLimpia
+                )
+            )
+            Result.success(actualizado.toDomain())
+        } catch (e: HttpException) {
+            Result.failure(Exception(mensajeDeHttp(e)))
+        } catch (_: IOException) {
+            Result.failure(Exception("Sin conexión con el servidor. Verifica tu red e intenta nuevamente."))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "No se pudo actualizar el perfil"))
+        }
+    }
+
+    suspend fun eliminarCuenta(usuarioId: Int): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!hayInternet()) {
+            return@withContext Result.failure(
+                Exception("Necesitas conexión a internet para eliminar tu cuenta.")
+            )
+        }
+
+        try {
+            val respuesta = api.eliminarUsuario(usuarioId)
+            if (respuesta.isSuccessful) {
+                Result.success(Unit)
+            } else {
+                val msg = respuesta.errorBody()?.string()?.let { cuerpo ->
+                    try {
+                        val json = JsonParser.parseString(cuerpo).asJsonObject
+                        json.get("error")?.asString ?: json.get("message")?.asString
+                    } catch (_: Exception) {
+                        null
+                    }
+                } ?: "No se pudo eliminar la cuenta (${respuesta.code()})"
+                Result.failure(Exception(msg))
+            }
+        } catch (e: HttpException) {
+            Result.failure(Exception(mensajeDeHttp(e)))
+        } catch (_: IOException) {
+            Result.failure(Exception("Sin conexión con el servidor. Verifica tu red e intenta nuevamente."))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.message ?: "No se pudo eliminar la cuenta"))
         }
     }
 

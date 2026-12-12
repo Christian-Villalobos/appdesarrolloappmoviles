@@ -3,6 +3,7 @@ package com.example.parcial2.data.repository
 import com.example.parcial2.data.local.SessionManager
 import com.example.parcial2.data.local.dao.StudyDao
 import com.example.parcial2.data.remote.BackendApiService
+import com.example.parcial2.data.remote.dto.CursoRequestDto
 import com.example.parcial2.data.remote.dto.GuardarResultadoRequestDto
 import com.example.parcial2.domain.model.Curso
 import com.example.parcial2.domain.model.HistorialItem
@@ -33,6 +34,98 @@ class StudyRepository(
         remoto = { api.obtenerCursos().map { it.toDomain() } },
         local = { studyDao.obtenerCursos().takeIf { it.isNotEmpty() } }
     )
+
+    suspend fun crearCurso(nombre: String, descripcion: String): Result<Curso> =
+        withContext(Dispatchers.IO) {
+            val nombreLimpio = nombre.trim()
+            val descripcionLimpia = descripcion.trim()
+            if (nombreLimpio.length < 3) {
+                return@withContext Result.failure(Exception("El nombre del curso debe tener al menos 3 caracteres."))
+            }
+            if (descripcionLimpia.length < 5) {
+                return@withContext Result.failure(Exception("La descripción debe tener al menos 5 caracteres."))
+            }
+            if (!hayInternet() || !tieneSesionRemota()) {
+                return@withContext Result.failure(Exception("Necesitas conexión y sesión iniciada para crear cursos."))
+            }
+            try {
+                Result.success(api.crearCurso(CursoRequestDto(nombreLimpio, descripcionLimpia)).toDomain())
+            } catch (e: HttpException) {
+                Result.failure(Exception(mensajeDeErrorHttp(e)))
+            } catch (_: IOException) {
+                Result.failure(Exception("Sin conexión con el servidor al crear el curso."))
+            } catch (e: Exception) {
+                Result.failure(Exception(e.message ?: "No se pudo crear el curso."))
+            }
+        }
+
+    suspend fun actualizarCurso(cursoId: Int, nombre: String, descripcion: String): Result<Curso> =
+        withContext(Dispatchers.IO) {
+            val nombreLimpio = nombre.trim()
+            val descripcionLimpia = descripcion.trim()
+            if (nombreLimpio.length < 3) {
+                return@withContext Result.failure(Exception("El nombre del curso debe tener al menos 3 caracteres."))
+            }
+            if (descripcionLimpia.length < 5) {
+                return@withContext Result.failure(Exception("La descripción debe tener al menos 5 caracteres."))
+            }
+            if (!hayInternet() || !tieneSesionRemota()) {
+                return@withContext Result.failure(Exception("Necesitas conexión y sesión iniciada para editar cursos."))
+            }
+            try {
+                Result.success(
+                    api.actualizarCurso(cursoId, CursoRequestDto(nombreLimpio, descripcionLimpia)).toDomain()
+                )
+            } catch (e: HttpException) {
+                Result.failure(Exception(mensajeDeErrorHttp(e)))
+            } catch (_: IOException) {
+                Result.failure(Exception("Sin conexión con el servidor al actualizar el curso."))
+            } catch (e: Exception) {
+                Result.failure(Exception(e.message ?: "No se pudo actualizar el curso."))
+            }
+        }
+
+    suspend fun eliminarCurso(cursoId: Int): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            if (!hayInternet() || !tieneSesionRemota()) {
+                return@withContext Result.failure(Exception("Necesitas conexión y sesión iniciada para eliminar cursos."))
+            }
+            try {
+                val respuesta = api.eliminarCurso(cursoId)
+                if (respuesta.isSuccessful) {
+                    Result.success(Unit)
+                } else {
+                    val cuerpo = respuesta.errorBody()?.string()
+                    val msg = extraerMensajeJson(cuerpo) ?: when (respuesta.code()) {
+                        404 -> "Curso no encontrado."
+                        409 -> "No se puede eliminar un curso que tiene unidades asociadas."
+                        else -> "No se pudo eliminar el curso (${respuesta.code()})."
+                    }
+                    Result.failure(Exception(msg))
+                }
+            } catch (e: HttpException) {
+                Result.failure(Exception(mensajeDeErrorHttp(e)))
+            } catch (_: IOException) {
+                Result.failure(Exception("Sin conexión con el servidor al eliminar el curso."))
+            } catch (e: Exception) {
+                Result.failure(Exception(e.message ?: "No se pudo eliminar el curso."))
+            }
+        }
+
+    private fun extraerMensajeJson(body: String?): String? {
+        if (body.isNullOrBlank()) return null
+        return try {
+            val json = JsonParser.parseString(body).asJsonObject
+            json.get("error")?.asString ?: json.get("message")?.asString
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun mensajeDeErrorHttp(e: HttpException): String {
+        val body = e.response()?.errorBody()?.string()
+        return extraerMensajeJson(body) ?: "Error del servidor (${e.code()})."
+    }
 
     suspend fun obtenerDetalleCurso(cursoId: Int): Result<Pair<Curso, List<UnidadConQuizzes>>> =
         ejecutarConRespaldo(

@@ -33,6 +33,13 @@ data class ResetPasswordResponseDto(
     @SerializedName("message") val message: String
 )
 
+data class UpdateUsuarioRequestDto(
+    @SerializedName("nombres") val nombres: String,
+    @SerializedName("apellidos") val apellidos: String,
+    @SerializedName("email") val email: String,
+    @SerializedName("password") val password: String? = null
+)
+
 data class UsuarioDto(
     @SerializedName("id") val id: Int,
     @SerializedName("nombres") val nombres: String,
@@ -65,6 +72,11 @@ data class CursoDto(
         descripcion = descripcion
     )
 }
+
+data class CursoRequestDto(
+    @SerializedName("nombre") val nombre: String,
+    @SerializedName("descripcion") val descripcion: String
+)
 
 data class UnidadDto(
     @SerializedName("id") val id: Int,

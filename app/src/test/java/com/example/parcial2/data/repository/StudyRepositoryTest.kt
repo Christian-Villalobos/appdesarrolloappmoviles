@@ -2,6 +2,8 @@ package com.example.parcial2.data.repository
 
 import com.example.parcial2.data.local.dao.StudyDao
 import com.example.parcial2.data.remote.BackendApiService
+import com.example.parcial2.data.remote.dto.CursoDto
+import com.example.parcial2.data.remote.dto.CursoRequestDto
 import com.example.parcial2.data.remote.dto.GuardarResultadoRequestDto
 import com.example.parcial2.data.remote.dto.ResultadoQuizDto
 import com.example.parcial2.domain.model.Curso
@@ -13,9 +15,12 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import retrofit2.Response
 import java.io.IOException
 
 class StudyRepositoryTest {
@@ -196,5 +201,71 @@ class StudyRepositoryTest {
         assertTrue(resultado.isSuccess)
         assertEquals(local, resultado.getOrNull())
         coVerify(exactly = 0) { api.obtenerResultados() }
+    }
+
+    @Test
+    fun `crearCurso valida campos y llama al backend cuando hay conexion`() = runTest {
+        coEvery { api.crearCurso(CursoRequestDto("Tránsito", "Normativa vial")) } returns
+            CursoDto(3, "Tránsito", "Normativa vial")
+
+        val repository = StudyRepository(
+            studyDao = studyDao,
+            api = api,
+            hayInternet = { true },
+            tieneSesionRemota = { true }
+        )
+
+        assertTrue(repository.crearCurso("Ab", "Normativa vial").isFailure)
+        assertTrue(repository.crearCurso("Tránsito", "123").isFailure)
+
+        val ok = repository.crearCurso("Tránsito", "Normativa vial")
+        assertTrue(ok.isSuccess)
+        assertEquals(3, ok.getOrNull()?.id)
+    }
+
+    @Test
+    fun `actualizarCurso envia PUT y maneja error de red`() = runTest {
+        coEvery { api.actualizarCurso(3, CursoRequestDto("Tránsito II", "Normativa actualizada")) } returns
+            CursoDto(3, "Tránsito II", "Normativa actualizada")
+
+        val repository = StudyRepository(
+            studyDao = studyDao,
+            api = api,
+            hayInternet = { true },
+            tieneSesionRemota = { true }
+        )
+
+        val ok = repository.actualizarCurso(3, "Tránsito II", "Normativa actualizada")
+        assertTrue(ok.isSuccess)
+        assertEquals("Tránsito II", ok.getOrNull()?.nombre)
+
+        val sinRed = StudyRepository(studyDao, api, hayInternet = { false }, tieneSesionRemota = { true })
+        assertTrue(sinRed.actualizarCurso(3, "Tránsito II", "Normativa actualizada").isFailure)
+    }
+
+    @Test
+    fun `eliminarCurso maneja 204 exito y 409 conflicto con mensaje del backend`() = runTest {
+        coEvery { api.eliminarCurso(3) } returns Response.success(Unit)
+        coEvery { api.eliminarCurso(1) } returns Response.error(
+            409,
+            """{"error":"No se puede eliminar un curso que tiene unidades asociadas"}"""
+                .toResponseBody("application/json".toMediaType())
+        )
+
+        val repository = StudyRepository(
+            studyDao = studyDao,
+            api = api,
+            hayInternet = { true },
+            tieneSesionRemota = { true }
+        )
+
+        assertTrue(repository.eliminarCurso(3).isSuccess)
+
+        val conflicto = repository.eliminarCurso(1)
+        assertTrue(conflicto.isFailure)
+        assertEquals(
+            "No se puede eliminar un curso que tiene unidades asociadas",
+            conflicto.exceptionOrNull()?.message
+        )
     }
 }

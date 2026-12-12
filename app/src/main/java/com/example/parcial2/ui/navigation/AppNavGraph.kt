@@ -418,7 +418,7 @@ fun AppNavGraph(
             composable(NavRoutes.Perfil.ruta) {
                 val viewModel: PerfilViewModel = viewModel(
                     factory = viewModelFactory {
-                        initializer { PerfilViewModel(studyRepository) }
+                        initializer { PerfilViewModel(studyRepository, userRepository) }
                     }
                 )
                 PerfilScreen(
