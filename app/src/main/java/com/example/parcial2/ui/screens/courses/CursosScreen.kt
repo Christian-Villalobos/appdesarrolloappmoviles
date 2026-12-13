@@ -55,6 +55,7 @@ import com.example.parcial2.ui.theme.Parcial2Theme
 fun CursosScreen(
     viewModel: CursosViewModel,
     onCursoClick: (Int) -> Unit,
+    esAdmin: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -76,6 +77,7 @@ fun CursosScreen(
             uiState = uiState,
             onCursoClick = onCursoClick,
             onReintentar = viewModel::cargarCursos,
+            esAdmin = esAdmin,
             onCrearClick = { mostrarCrear = true },
             onEditarClick = { cursoAEditar = it },
             onEliminarClick = { cursoAEliminar = it }
@@ -85,11 +87,11 @@ fun CursosScreen(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 76.dp, start = 12.dp, end = 12.dp)
+                .padding(bottom = if (esAdmin) 76.dp else 16.dp, start = 12.dp, end = 12.dp)
         )
     }
 
-    if (mostrarCrear) {
+    if (esAdmin && mostrarCrear) {
         DialogoCurso(
             titulo = "Nuevo curso",
             textoBoton = "Crear curso",
@@ -103,33 +105,37 @@ fun CursosScreen(
         )
     }
 
-    cursoAEditar?.let { curso ->
-        DialogoCurso(
-            titulo = "Editar curso",
-            textoBoton = "Guardar cambios",
-            nombreInicial = curso.nombre,
-            descripcionInicial = curso.descripcion,
-            cargando = uiState.guardando,
-            onConfirmar = { nombre, descripcion ->
-                viewModel.actualizarCurso(curso.id, nombre, descripcion) {
-                    cursoAEditar = null
-                }
-            },
-            onCancelar = { cursoAEditar = null }
-        )
+    if (esAdmin) {
+        cursoAEditar?.let { curso ->
+            DialogoCurso(
+                titulo = "Editar curso",
+                textoBoton = "Guardar cambios",
+                nombreInicial = curso.nombre,
+                descripcionInicial = curso.descripcion,
+                cargando = uiState.guardando,
+                onConfirmar = { nombre, descripcion ->
+                    viewModel.actualizarCurso(curso.id, nombre, descripcion) {
+                        cursoAEditar = null
+                    }
+                },
+                onCancelar = { cursoAEditar = null }
+            )
+        }
     }
 
-    cursoAEliminar?.let { curso ->
-        DialogConfirmacion(
-            titulo = "Eliminar curso",
-            mensaje = "¿Seguro que deseas eliminar el curso \"${curso.nombre}\"?",
-            textoConfirmar = "Eliminar",
-            onConfirmar = {
-                viewModel.eliminarCurso(curso.id)
-                cursoAEliminar = null
-            },
-            onCancelar = { cursoAEliminar = null }
-        )
+    if (esAdmin) {
+        cursoAEliminar?.let { curso ->
+            DialogConfirmacion(
+                titulo = "Eliminar curso",
+                mensaje = "¿Seguro que deseas eliminar el curso \"${curso.nombre}\"?",
+                textoConfirmar = "Eliminar",
+                onConfirmar = {
+                    viewModel.eliminarCurso(curso.id)
+                    cursoAEliminar = null
+                },
+                onCancelar = { cursoAEliminar = null }
+            )
+        }
     }
 }
 
@@ -139,6 +145,7 @@ fun CursosContent(
     uiState: CursosUiState,
     onCursoClick: (Int) -> Unit,
     onReintentar: () -> Unit = {},
+    esAdmin: Boolean = false,
     onCrearClick: () -> Unit = {},
     onEditarClick: (Curso) -> Unit = {},
     onEliminarClick: (Curso) -> Unit = {},
@@ -162,7 +169,7 @@ fun CursosContent(
             uiState.cursos.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "No hay cursos disponibles. Usa + para crear uno.",
+                        text = if (esAdmin) "No hay cursos disponibles. Usa + para crear uno." else "No hay cursos disponibles",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -176,7 +183,7 @@ fun CursosContent(
                         .padding(horizontal = 24.dp, vertical = 16.dp)
                 ) {
                     Text(
-                        text = "Selecciona un curso para comenzar o gestiona el catálogo",
+                        text = if (esAdmin) "Selecciona un curso para comenzar o gestiona el catálogo" else "Selecciona un curso para comenzar",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -185,11 +192,12 @@ fun CursosContent(
 
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = 80.dp)
+                        contentPadding = PaddingValues(bottom = if (esAdmin) 80.dp else 16.dp)
                     ) {
                         items(uiState.cursos, key = { it.id }) { curso ->
                             TarjetaCurso(
                                 curso = curso,
+                                esAdmin = esAdmin,
                                 onClick = { onCursoClick(curso.id) },
                                 onEditar = { onEditarClick(curso) },
                                 onEliminar = { onEliminarClick(curso) }
@@ -200,15 +208,17 @@ fun CursosContent(
             }
         }
 
-        FloatingActionButton(
-            onClick = onCrearClick,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(20.dp)
-        ) {
-            Icon(imageVector = Icons.Default.Add, contentDescription = "Nuevo curso")
+        if (esAdmin) {
+            FloatingActionButton(
+                onClick = onCrearClick,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp)
+            ) {
+                Icon(imageVector = Icons.Default.Add, contentDescription = "Nuevo curso")
+            }
         }
     }
 }
@@ -216,6 +226,7 @@ fun CursosContent(
 @Composable
 private fun TarjetaCurso(
     curso: Curso,
+    esAdmin: Boolean,
     onClick: () -> Unit,
     onEditar: () -> Unit,
     onEliminar: () -> Unit
@@ -247,19 +258,21 @@ private fun TarjetaCurso(
                 )
             }
 
-            IconButton(onClick = onEditar) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Editar curso",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            IconButton(onClick = onEliminar) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Eliminar curso",
-                    tint = MaterialTheme.colorScheme.error
-                )
+            if (esAdmin) {
+                IconButton(onClick = onEditar) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Editar curso",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(onClick = onEliminar) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Eliminar curso",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
