@@ -105,20 +105,22 @@ fun CursosScreen(
         )
     }
 
-    cursoAEditar?.let { curso ->
-        DialogoCurso(
-            titulo = "Editar curso",
-            textoBoton = "Guardar cambios",
-            nombreInicial = curso.nombre,
-            descripcionInicial = curso.descripcion,
-            cargando = uiState.guardando,
-            onConfirmar = { nombre, descripcion ->
-                viewModel.actualizarCurso(curso.id, nombre, descripcion) {
-                    cursoAEditar = null
-                }
-            },
-            onCancelar = { cursoAEditar = null }
-        )
+    if (esAdmin) {
+        cursoAEditar?.let { curso ->
+            DialogoCurso(
+                titulo = "Editar curso",
+                textoBoton = "Guardar cambios",
+                nombreInicial = curso.nombre,
+                descripcionInicial = curso.descripcion,
+                cargando = uiState.guardando,
+                onConfirmar = { nombre, descripcion ->
+                    viewModel.actualizarCurso(curso.id, nombre, descripcion) {
+                        cursoAEditar = null
+                    }
+                },
+                onCancelar = { cursoAEditar = null }
+            )
+        }
     }
 
     if (esAdmin) {
@@ -256,14 +258,14 @@ private fun TarjetaCurso(
                 )
             }
 
-            IconButton(onClick = onEditar) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Editar curso",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
             if (esAdmin) {
+                IconButton(onClick = onEditar) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Editar curso",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 IconButton(onClick = onEliminar) {
                     Icon(
                         imageVector = Icons.Default.Delete,
